@@ -64,11 +64,13 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;-webkit-tap-highl
 <script>
 {
 const stage=document.getElementById('stage');
-// 393×852 캔버스 전체가 아니라 실제 기기 프레임 영역(x 12~381, y 58~743)을 화면에 꽉 채운다
+// 가로는 디자인 PNG 그대로(393 폭 = 화면 폭, 양옆 여백도 PNG 비율 그대로).
+// 위아래 검은 여백은 화면에 안 들어가도 되니, 기기 프레임 영역(y 58~743)만 세로에 들어가면 된다.
+// 세로가 모자랄 때만 그만큼 줄인다.
 const BOX={x0:12,y0:58,x1:381,y1:743},PAD=6;
 function fit(){
-  const w=BOX.x1-BOX.x0,h=BOX.y1-BOX.y0,vw=innerWidth,vh=innerHeight;
-  const k=Math.min((vw-PAD*2)/w,(vh-PAD*2)/h),r=document.documentElement.style;
+  const h=BOX.y1-BOX.y0,vw=innerWidth,vh=innerHeight;
+  const k=Math.min(vw/393,(vh-PAD*2)/h),r=document.documentElement.style;
   r.setProperty('--k',k);
   r.setProperty('--dx',(196.5-(BOX.x0+BOX.x1)/2)+'px');r.setProperty('--dy',(426-(BOX.y0+BOX.y1)/2)+'px');
 }
