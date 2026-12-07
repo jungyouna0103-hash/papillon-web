@@ -13,7 +13,7 @@
 :root{--k:1}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;-webkit-tap-highlight-color:transparent}
-.stage{position:absolute;left:50%;top:50%;width:393px;height:852px;transform:translate(-50%,-50%) scale(var(--k)) translate(var(--dx,0px),var(--dy,0px));transform-origin:center;overflow:hidden;background:#000}
+.stage{position:absolute;left:50%;top:calc(50% - var(--lift,0px));transition:top .25s ease-out;width:393px;height:852px;transform:translate(-50%,-50%) scale(var(--k)) translate(var(--dx,0px),var(--dy,0px));transform-origin:center;overflow:hidden;background:#000}
 .layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none;-webkit-user-drag:none}
 
 /* 콘텐츠 슬롯: 프레임의 뚫린 창 위치 (393×852 좌표) */
@@ -68,13 +68,29 @@ const stage=document.getElementById('stage');
 // 위아래 검은 여백은 화면에 안 들어가도 되니, 기기 프레임 영역(y 58~743)만 세로에 들어가면 된다.
 // 세로가 모자랄 때만 그만큼 줄인다.
 const BOX={x0:12,y0:58,x1:381,y1:743},PAD=6;
+// 키보드가 올라오면 보이는 화면 높이가 줄어드는데, 그때 같이 줄어들면 화면이 확 작아진다.
+// 그래서 입력 중에는 크기를 고정하고, 키보드가 내려간 뒤에 다시 맞춘다.
+const typing=()=>{const a=document.activeElement;return a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')};
 function fit(){
+  if(typing())return;
   const h=BOX.y1-BOX.y0,vw=innerWidth,vh=innerHeight;
   const k=Math.min(vw/393,(vh-PAD*2)/h),r=document.documentElement.style;
   r.setProperty('--k',k);
   r.setProperty('--dx',(196.5-(BOX.x0+BOX.x1)/2)+'px');r.setProperty('--dy',(426-(BOX.y0+BOX.y1)/2)+'px');
 }
-visualViewport&&visualViewport.addEventListener('resize',fit);
+// 키보드가 올라와도 아래 대화창은 보여야 한다: 대화창 아래끝이 키보드 위에 오도록 프레임 전체를 위로 올린다
+let lift=0;
+function keepTextVisible(){
+  const r=document.documentElement.style;
+  if(!typing()){lift=0;r.setProperty('--lift','0px');return}
+  const vv=window.visualViewport,visBottom=vv?vv.offsetTop+vv.height:innerHeight;
+  const tb=document.getElementById('text').getBoundingClientRect().bottom+lift;   // 올리기 전 위치
+  lift=Math.max(0,Math.ceil(tb+10-visBottom));
+  r.setProperty('--lift',lift+'px');
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',keepTextVisible);visualViewport.addEventListener('scroll',keepTextVisible)}
+addEventListener('focusin',()=>{scrollTo(0,0);keepTextVisible();setTimeout(keepTextVisible,350)});
+addEventListener('focusout',()=>setTimeout(()=>{if(typing())return;keepTextVisible();fit();scrollTo(0,0)},300));   // 키보드가 내려가면 제자리로
 addEventListener('resize',fit);fit();
 
 // 버튼은 눌림 표시만 있고 기능은 연결하지 않음
