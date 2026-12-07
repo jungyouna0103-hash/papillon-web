@@ -30,6 +30,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;-webkit-tap-highl
 #text{color:#a1eeb0;font:13px/17px "Galmuri11",monospace;-webkit-font-smoothing:none;font-smooth:never;letter-spacing:0}
 .guide,.msgform,.msgview{position:absolute;inset:7px 10px;margin:0}
 .guide{word-break:keep-all;overflow-wrap:anywhere;pointer-events:none}
+.guide.tap{color:#fff}   /* 별을 잡았을 때 '여기를 눌러 입력하기'는 흰색 */
 .guide.done::after{content:"_";animation:blink 1s steps(1) infinite}  /* 다 말하면 커서 깜빡임 */
 .msgform textarea{display:block;width:100%;height:100%;margin:0;background:transparent;border:0;padding:0;resize:none;color:#fff;font:inherit;letter-spacing:inherit;caret-color:#fff;outline:none}
 .msgview{overflow-y:auto;scrollbar-width:none;overflow-wrap:anywhere;animation:fadein .3s ease-out}
@@ -83,13 +84,16 @@ let lift=0;
 function keepTextVisible(){
   const r=document.documentElement.style;
   if(!typing()){lift=0;r.setProperty('--lift','0px');return}
+  if(scrollY)scrollTo(0,0);   // iOS가 입력칸을 보이려고 페이지를 따로 밀어 올리면 우리 올림과 겹쳐 두 배로 올라간다 → 되돌림
   const vv=window.visualViewport,visBottom=vv?vv.offsetTop+vv.height:innerHeight;
-  const tb=document.getElementById('text').getBoundingClientRect().bottom+lift;   // 올리기 전 위치
-  lift=Math.max(0,Math.ceil(tb+10-visBottom));
+  // 올라가는 애니메이션 도중에 재도 틀리지 않게, 지금 실제로 올라가 있는 만큼을 더해 '올리기 전' 위치를 구한다
+  const nowLift=innerHeight/2-parseFloat(getComputedStyle(stage).top);
+  const tb=document.getElementById('text').getBoundingClientRect().bottom+nowLift;
+  lift=Math.max(0,Math.round(tb+8-visBottom));   // 대화창 아래끝이 키보드 바로 위 8px
   r.setProperty('--lift',lift+'px');
 }
 if(window.visualViewport){visualViewport.addEventListener('resize',keepTextVisible);visualViewport.addEventListener('scroll',keepTextVisible)}
-addEventListener('focusin',()=>{scrollTo(0,0);keepTextVisible();setTimeout(keepTextVisible,350)});
+addEventListener('focusin',()=>{scrollTo(0,0);keepTextVisible();for(const t of [350,700,1100])setTimeout(keepTextVisible,t)});
 addEventListener('focusout',()=>setTimeout(()=>{if(typing())return;keepTextVisible();fit();scrollTo(0,0)},300));   // 키보드가 내려가면 제자리로
 addEventListener('resize',fit);fit();
 
@@ -175,13 +179,15 @@ const IDLE=['다가오는 별 하나를 톡 눌러서 붙잡아 봐!','하고 �
 let gTimer=0,gNext=0,gIdle=0;
 function hush(){clearInterval(gTimer);clearTimeout(gNext)}
 function say(t,wait,then){
-  hush();guide.hidden=false;guide.classList.remove('done');
+  hush();guide.hidden=false;guide.classList.remove('done','tap');
   const ch=[...t];let i=0;
   const end=()=>{clearInterval(gTimer);guide.textContent=t;guide.classList.add('done');if(then)gNext=setTimeout(then,wait)};
   if(RM){end();return}
   guide.textContent='';gTimer=setInterval(()=>{guide.textContent=ch.slice(0,++i).join('');window.voice?.(ch[i-1]);if(i>=ch.length)end()},45);
 }
 function idle(){say(IDLE[gIdle++%IDLE.length],5200,idle)}
+/* 별을 잡으면 키보드를 바로 띄우지 않고, 대화창에 흰 글씨로 '여기를 눌러 입력하기'를 보여 준다 */
+function tapHint(){say('여기를 눌러 입력하기');guide.classList.add('tap')}
 
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const KEY='nmixx-ui-waves-v1',NEAR=0.6,FAR=42,ZMIN=1.4,DEPTH=FAR-ZMIN,NDOTS=60,SPEED=7,ZCUT=0.12;
@@ -372,8 +378,8 @@ cv.addEventListener('pointerdown',e=>{
   for(const d of dots){if(!d._s)continue;const dd=Math.hypot(d._s.x-x,d._s.y-y),lim=Math.max(28,d._s.r*2.5);if(dd<lim&&dd<bd&&d.z<FAR-3){bd=dd;best=d}}
   if(best){
     caught=best;pvSeed=Math.floor(Math.random()*1e9);pvDisp=[];
-    clearTimeout(viewTimer);view.hidden=true;hl=null;form.hidden=false;input.value='';input.focus();
-    say('잡았다! 이 별한테 하고 싶은 말을 적어 줘.',2600,()=>{if(caught&&!input.value)say('다 쓰면 엔터나 화면을 한 번 더 눌러 줘.')});
+    clearTimeout(viewTimer);view.hidden=true;hl=null;form.hidden=false;input.value='';
+    tapHint();
     return;
   }
   let bw=null,bz=1e9;
@@ -387,7 +393,9 @@ input.addEventListener('keydown',e=>{
   else if(e.key==='Escape')release(true);
 });
 form.addEventListener('submit',e=>{e.preventDefault();send()});
-input.addEventListener('input',e=>{if(e.data)for(const c of e.data)window.voice?.(c);else if(e.inputType==='deleteContentBackward')window.voice?.('.');if(input.value){hush();guide.hidden=true}else if(caught){guide.hidden=false}});
+input.addEventListener('input',e=>{if(e.data)for(const c of e.data)window.voice?.(c);else if(e.inputType==='deleteContentBackward')window.voice?.('.');if(input.value){hush();guide.hidden=true}});
+input.addEventListener('focus',()=>{if(caught){hush();guide.hidden=true}});            // 대화창을 누르면 키보드가 뜨고 안내는 사라진다
+input.addEventListener('blur',()=>{if(caught&&!input.value)tapHint()});              // 아무것도 안 쓰고 키보드를 내리면 다시 안내
 idle();
 }
 
